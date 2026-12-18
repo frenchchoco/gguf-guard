@@ -1,0 +1,45 @@
+# Example: scan model files in CI before anything loads them.
+# In your own repository, replace "uses: ./" with:
+#   uses: frenchchoco/gguf-guard@main
+# and point "path" at the folder where your models are downloaded.
+name: example-model-scan
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "fixtures/**"
+      - "gguf_guard.py"
+      - "action.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  scan-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Replace this with your real model download step.
+      - name: Scan downloaded models (fail on DANGER only)
+        id: guard
+        uses: ./
+        with:
+          path: fixtures/clean
+          fail-on: danger
+
+      - name: Show verdict
+        run: echo "verdict=${{ steps.guard.outputs.verdict }}"
+
+  scan-model-strict:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Strict mode: SUSPECT also fails the job, so a human reviews it.
+      - name: Scan downloaded models (fail on SUSPECT or DANGER)
+        uses: ./
+        with:
+          path: fixtures/legit-tools
+          fail-on: suspect

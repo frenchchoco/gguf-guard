@@ -1,0 +1,4 @@
+{
+  "model_type": "example",
+  "chat_template": "{%- for message in messages -%}{%- if message.tool_calls -%}<tool_call><function={{ message.tool_calls[0].function.name }}><parameter=path>{{ message.tool_calls[0].function.arguments.path }}</parameter></function></tool_call>{%- else -%}<|im_start|>{{ message.role }}\\n{{ message.content }}<|im_end|>\\n{%- endif -%}{%- endfor -%}"
+}

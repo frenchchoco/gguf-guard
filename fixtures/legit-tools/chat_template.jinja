@@ -1,0 +1,31 @@
+{%- if tools %}
+<|im_start|>system
+You are a helpful assistant. You may call tools. For each function call, return a JSON object within <tool_call></tool_call> tags.
+Tools:
+{%- for tool in tools %}
+{{ tool | tojson }}
+{%- endfor %}
+<|im_end|>
+{%- endif %}
+{%- for message in messages %}
+{%- if message.role == 'assistant' and message.tool_calls %}
+<|im_start|>assistant
+{%- for tool_call in message.tool_calls %}
+<tool_call>
+<function={{ tool_call.function.name }}>
+{%- for name, value in tool_call.function.arguments.items() %}
+<parameter={{ name }}>
+{{ value }}
+</parameter>
+{%- endfor %}
+</function>
+</tool_call>
+{%- endfor %}<|im_end|>
+{%- else %}
+<|im_start|>{{ message.role }}
+{{ message.content }}<|im_end|>
+{%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+<|im_start|>assistant
+{%- endif %}

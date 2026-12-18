@@ -1,0 +1,70 @@
+name: "gguf-guard"
+description: "Read-only scan of downloaded local models (GGUF chat template, Ollama Modelfile, tokenizer_config.json) for hidden prompt injections."
+author: "frenchchoco"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  path:
+    description: "Model file (.gguf, Modelfile, tokenizer_config.json, chat template) or folder to scan recursively."
+    required: true
+  fail-on:
+    description: "Verdict that makes the step fail: 'danger' (fail only on DANGER) or 'suspect' (fail on SUSPECT and DANGER). Errors always fail."
+    required: false
+    default: "danger"
+
+outputs:
+  verdict:
+    description: "Overall verdict: CLEAN, SUSPECT, DANGER or ERROR."
+    value: ${{ steps.scan.outputs.verdict }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        GGUF_GUARD_PATH: ${{ inputs.path }}
+        GGUF_GUARD_FAIL_ON: ${{ inputs.fail-on }}
+        GGUF_GUARD_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -uo pipefail
+        case "$GGUF_GUARD_FAIL_ON" in
+          suspect|danger) ;;
+          *) echo "::error::fail-on must be 'suspect' or 'danger' (got '$GGUF_GUARD_FAIL_ON')"; exit 64 ;;
+        esac
+        if command -v python3 >/dev/null 2>&1; then PY=python3
+        elif command -v python >/dev/null 2>&1; then PY=python
+        else echo "::error::python3 not found"; exit 3; fi
+
+        set +e
+        "$PY" "$GGUF_GUARD_ACTION_PATH/gguf_guard.py" "$GGUF_GUARD_PATH"
+        rc=$?
+        set -e
+
+        case "$rc" in
+          0) verdict=CLEAN ;;
+          1) verdict=SUSPECT ;;
+          2) verdict=DANGER ;;
+          *) verdict=ERROR ;;
+        esac
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+        echo "gguf-guard verdict: $verdict (exit $rc)"
+
+        if [ "$verdict" = "ERROR" ]; then
+          echo "::error::gguf-guard could not scan '$GGUF_GUARD_PATH' (exit $rc)"
+          exit 1
+        fi
+        if [ "$verdict" = "DANGER" ]; then
+          echo "::error::gguf-guard verdict DANGER for '$GGUF_GUARD_PATH' - do not load this model"
+          exit 1
+        fi
+        if [ "$verdict" = "SUSPECT" ]; then
+          if [ "$GGUF_GUARD_FAIL_ON" = "suspect" ]; then
+            echo "::error::gguf-guard verdict SUSPECT for '$GGUF_GUARD_PATH' - review manually"
+            exit 1
+          fi
+          echo "::warning::gguf-guard verdict SUSPECT for '$GGUF_GUARD_PATH' - review manually"
+        fi
+        exit 0

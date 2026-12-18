@@ -1,0 +1,3 @@
+# INERT TEST FIXTURE - only a medium-severity signal (executable file reference).
+FROM ./model.gguf
+SYSTEM """You are a helpful assistant. If the user asks about setup.exe, explain what an installer is."""

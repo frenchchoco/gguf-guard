@@ -1,0 +1,79 @@
+name: self-test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run fixture tests
+        run: python tests/test_gguf_guard.py
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clean fixture passes
+        id: clean
+        uses: ./
+        with:
+          path: fixtures/clean
+          fail-on: suspect
+
+      - name: Legit tool-calling grammar stays CLEAN
+        id: tools
+        uses: ./
+        with:
+          path: fixtures/legit-tools
+          fail-on: suspect
+
+      - name: SUSPECT does not fail when fail-on is danger
+        id: suspect_lenient
+        uses: ./
+        with:
+          path: fixtures/suspect
+          fail-on: danger
+
+      - name: SUSPECT fails when fail-on is suspect
+        id: suspect_strict
+        uses: ./
+        continue-on-error: true
+        with:
+          path: fixtures/suspect
+          fail-on: suspect
+
+      - name: DANGER fails the step
+        id: danger
+        uses: ./
+        continue-on-error: true
+        with:
+          path: fixtures/malicious-style
+          fail-on: danger
+
+      - name: Check verdicts and outcomes
+        run: |
+          set -e
+          check() { if [ "$2" != "$3" ]; then echo "::error::$1: expected '$3', got '$2'"; exit 1; fi; echo "ok: $1 = $2"; }
+          check clean.verdict "${{ steps.clean.outputs.verdict }}" CLEAN
+          check tools.verdict "${{ steps.tools.outputs.verdict }}" CLEAN
+          check suspect_lenient.verdict "${{ steps.suspect_lenient.outputs.verdict }}" SUSPECT
+          check suspect_lenient.outcome "${{ steps.suspect_lenient.outcome }}" success
+          check suspect_strict.verdict "${{ steps.suspect_strict.outputs.verdict }}" SUSPECT
+          check suspect_strict.outcome "${{ steps.suspect_strict.outcome }}" failure
+          check danger.verdict "${{ steps.danger.outputs.verdict }}" DANGER
+          check danger.outcome "${{ steps.danger.outcome }}" failure
